@@ -93,7 +93,7 @@ async function saveCall() {
     if (!call_type) return showFeedback('❌ Selecciona o escribe el Tipo de Llamada', false);
     if (!call_date) return showFeedback('❌ Selecciona una Fecha', false);
     if (!call_time) return showFeedback('❌ Selecciona una Hora', false);
-    if (isNaN(call_minutes) || call_minutes <= 0) return showFeedback('❌ Ingresa minutos válidos', false);
+    if (isNaN(call_minutes) || call_minutes < 0) return showFeedback('❌ Ingresa minutos válidos', false);
 
     const btn = $('btnSave');
     btn.disabled = true;
