@@ -86,7 +86,8 @@ async function saveCall() {
     const call_date = $('callDate').value;
     const timeParsed = parseTime($('callTime').value);
     const call_minutes_raw = $('callMinutes').value;
-
+    const resolution = $('callResolution').value || null;
+    const notes = ($('callNotes').value || '').trim() || null;
     const missing = [];
     if (!client_id) missing.push('ID de Cliente');
     if (!call_type) missing.push('Tipo de Llamada');
@@ -110,8 +111,7 @@ async function saveCall() {
         const res = await fetch('/api/calls', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ client_id, call_type, call_date, call_time, call_minutes })
-        });
+            body: JSON.stringify({ client_id, call_type, call_date, call_time, call_minutes, resolution, notes })        });
         const result = await res.json();
 
         if (res.ok && (result.success || result.id)) {
@@ -127,6 +127,84 @@ async function saveCall() {
     } finally {
         btn.disabled = false;
         btn.textContent = 'Guardar llamada';
+    }
+}
+
+async function saveEditedCall() {
+    if (editingCallId == null) return;
+
+    const client_id = ($('editClientId').value || '').trim();
+    const rawType = ($('editCallType').value || '').trim();
+    const call_type = rawType ? resolveTypeSpelling(rawType) : null;
+    const call_date = $('editCallDate').value;
+    const timeParsed = parseTime($('editCallTime').value, { assumeDaytime: false });
+    const minsRaw = $('editCallMinutes').value;
+
+    const missing = [];
+    if (!client_id) missing.push('ID de Cliente');
+    if (!call_date) missing.push('Fecha');
+    if (!timeParsed) missing.push('Hora');
+    if (minsRaw === '' || minsRaw === null) missing.push('Minutos');
+
+    const fb = $('editFeedback');
+    if (missing.length) {
+        fb.className = 'alert alert-bad';
+        fb.innerHTML = `⚠️ Faltan campos: <strong>${missing.join(', ')}</strong>`;
+        return;
+    }
+
+    const btn = $('btnEditSave');
+    btn.disabled = true;
+    btn.textContent = 'Guardando…';
+    try {
+        const res = await fetch('/api/calls', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                id: editingCallId,
+                client_id,
+                call_type,
+                call_date,
+                call_time: timeParsed.hhmm,
+                call_minutes: Math.round(parseFloat(minsRaw) || 0),
+                resolution: $('editResolution').value || null,
+                notes: ($('editNotes').value || '').trim() || null
+            })
+        });
+        const result = await res.json().catch(() => ({}));
+        if (res.ok && result.success) {
+            closeEditModal();
+            await Promise.all([loadReports(), refreshHistory(), buildMonthChipsFromData()]);
+        } else {
+            fb.className = 'alert alert-bad';
+            fb.innerHTML = `❌ ${esc(result.error || 'No se pudo guardar')}`;
+        }
+    } catch (e) {
+        fb.className = 'alert alert-bad';
+        fb.textContent = '❌ Error de red';
+    } finally {
+        btn.disabled = false;
+        btn.textContent = 'Guardar cambios';
+    }
+}
+
+async function deleteCall(id) {
+    if (id == null || id === '') return;
+    const r = currentCalls.find(c => String(c.id) === String(id));
+    const detail = r ? `\n\n${r.call_date} · ${r._client} · ${r._mins} min` : '';
+    if (!confirm(`¿Eliminar esta llamada? Esta acción no se puede deshacer.${detail}`)) return;
+
+    try {
+        const res = await fetch(`/api/calls?id=${encodeURIComponent(id)}`, { method: 'DELETE' });
+        const result = await res.json().catch(() => ({}));
+        if (res.ok && result.success) {
+            closeEditModal();
+            await Promise.all([loadReports(), refreshHistory(), buildMonthChipsFromData()]);
+        } else {
+            alert('Error: ' + (result.error || 'no se pudo eliminar'));
+        }
+    } catch (e) {
+        alert('Error de red');
     }
 }
 

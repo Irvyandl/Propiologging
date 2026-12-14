@@ -1,5 +1,15 @@
 // Archivo: functions/api/calls.js
 
+const TARIFA = 0.10;
+const RESOLUTIONS = ['completed', 'dropped', 'transferred', 'follow_up'];
+
+function jsonRes(data, status = 200) {
+    return new Response(JSON.stringify(data), {
+        status,
+        headers: { "Content-Type": "application/json" }
+    });
+}
+
 export async function onRequestPost(context) {
     try {
         const { request, env } = context;
@@ -8,19 +18,23 @@ export async function onRequestPost(context) {
         const callMinutes = parseFloat(body.call_minutes) || 0;
         const earnings = callMinutes * tarifa;
 
-        await env.DB.prepare(
-            `INSERT INTO client_calls (client_id, call_type, call_date, call_time, call_minutes, earnings) VALUES (?, ?, ?, ?, ?, ?)`
+         const resolution = RESOLUTIONS.includes(body.resolution) ? body.resolution : null;
+        const notes = (body.notes == null ? '' : String(body.notes)).trim().slice(0, 300) || null;
+
+        const info = await env.DB.prepare(
+            `INSERT INTO client_calls (client_id, call_type, call_date, call_time, call_minutes, earnings, resolution, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
         ).bind(
             body.client_id, 
             body.call_type || null, 
             body.call_date, 
             body.call_time, 
             callMinutes, 
-            earnings
+             earnings,
+            resolution,
+            notes
         ).run();
 
-        return new Response(JSON.stringify({ success: true, earnings: earnings }), {
-            headers: { "Content-Type": "application/json" }
+        return new Response(JSON.stringify({ success: true, id: info.meta.last_row_id, earnings: earnings }), {            headers: { "Content-Type": "application/json" }
         });
     } catch (e) {
         console.error("Error en POST /api/calls:", e.message);
@@ -28,6 +42,56 @@ export async function onRequestPost(context) {
             status: 500,
             headers: { "Content-Type": "application/json" }
         });
+    }
+}
+
+// Editar una llamada (PUT /api/calls)  ·  body: { id, client_id, call_type, call_date, call_time, call_minutes, resolution, notes }
+export async function onRequestPut(context) {
+    try {
+        const { request, env } = context;
+        const body = await request.json();
+
+        const id = parseInt(body.id, 10);
+        if (!id) return jsonRes({ error: "Falta id" }, 400);
+
+        const clientId = (body.client_id == null ? '' : String(body.client_id)).trim();
+        if (!clientId || !body.call_date || !body.call_time) {
+            return jsonRes({ error: "Faltan campos obligatorios (client_id, call_date, call_time)" }, 400);
+        }
+
+        const callMinutes = parseFloat(body.call_minutes) || 0;
+        const earnings = callMinutes * TARIFA;
+        const resolution = RESOLUTIONS.includes(body.resolution) ? body.resolution : null;
+        const notes = (body.notes == null ? '' : String(body.notes)).trim().slice(0, 300) || null;
+        const callType = (body.call_type == null ? '' : String(body.call_type)).trim() || null;
+
+        const info = await env.DB.prepare(
+            `UPDATE client_calls
+             SET client_id = ?, call_type = ?, call_date = ?, call_time = ?, call_minutes = ?, earnings = ?, resolution = ?, notes = ?
+             WHERE id = ?`
+        ).bind(clientId, callType, body.call_date, body.call_time, callMinutes, earnings, resolution, notes, id).run();
+
+        if (!info.meta.changes) return jsonRes({ error: "Llamada no encontrada" }, 404);
+        return jsonRes({ success: true, id, earnings });
+    } catch (e) {
+        console.error("Error en PUT /api/calls:", e.message);
+        return jsonRes({ error: e.message }, 500);
+    }
+}
+
+// Eliminar una llamada (DELETE /api/calls?id=123)
+export async function onRequestDelete(context) {
+    try {
+        const { request, env } = context;
+        const id = parseInt(new URL(request.url).searchParams.get('id'), 10);
+        if (!id) return jsonRes({ error: "Falta id" }, 400);
+
+        const info = await env.DB.prepare("DELETE FROM client_calls WHERE id = ?").bind(id).run();
+        if (!info.meta.changes) return jsonRes({ error: "Llamada no encontrada" }, 404);
+        return jsonRes({ success: true, id });
+    } catch (e) {
+        console.error("Error en DELETE /api/calls:", e.message);
+        return jsonRes({ error: e.message }, 500);
     }
 }
 

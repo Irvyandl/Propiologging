@@ -62,10 +62,26 @@
                 <input type="number" id="callMinutes" placeholder="0" min="0" step="1" required>
             </div>
 
+
+                     <div class="grid-2" style="gap:12px;">
+                <div class="form-group">
+                    <label for="callResolution">Resolución <span style="font-weight:400;color:var(--ink-faint);">(opcional)</span></label>
+                    <select id="callResolution" autocomplete="off">
+                        <option value="" selected>— Sin especificar —</option>
+                        <option value="completed">Completada</option>
+                        <option value="dropped">Cortada / Caída</option>
+                        <option value="transferred">Transferida</option>
+                        <option value="follow_up">Requiere seguimiento</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="callNotes">Notas breves <span style="font-weight:400;color:var(--ink-faint);">(opcional)</span></label>
+                    <input type="text" id="callNotes" maxlength="200" placeholder="Observaciones de la llamada…" autocomplete="off">
+                </div>
+            </div>
+
             <div class="earnings-note">
-                <div><strong>Ganancia estimada de esta llamada:</strong></div>
-                <span class="amt" id="callEstimate">$0.00</span>
-                <div class="hint">Minutos × $0.10 · pago exclusivamente por minuto en llamada</div>
+                <div><strong>Ganancia estimada de esta llamada:</strong></div>                <div class="hint">Minutos × $0.10 · pago exclusivamente por minuto en llamada</div>
             </div>
 
             <button id="btnSave" onclick="saveCall()" style="width:100%;">Guardar llamada</button>
@@ -259,6 +275,13 @@
             <button class="outline" onclick="exportExcel()">📊 Excel</button>
         </div>
 
+        <!-- Barra de búsqueda y filtros (solo vista "Por llamada") -->
+        <div class="calls-toolbar" id="callsToolbar">
+            <input type="search" id="callSearch" placeholder="Buscar por ID de cliente…" autocomplete="off" oninput="onCallsFilterChange()">
+            <select id="callMacroFilter" onchange="onCallsFilterChange()"></select>
+            <button class="outline btn-sm-inline" onclick="clearCallFilters()">Limpiar</button>
+        </div>
+
         <div class="table-wrap">
             <table id="reportTable">
                 <thead>
@@ -273,6 +296,76 @@
                 </thead>
                 <tbody></tbody>
             </table>
+        </div>
+
+        <!-- Paginación -->
+        <div class="calls-pager" id="callsPager">
+            <span id="pagerInfo" class="pager-info"></span>
+            <div class="pager-controls">
+                <select id="pageSizeSelect" onchange="changePageSize()" title="Registros por página">
+                    <option value="25" selected>25 / pág.</option>
+                    <option value="50">50 / pág.</option>
+                    <option value="100">100 / pág.</option>
+                </select>
+                <button class="outline btn-sm-inline" id="pagerPrev" onclick="changePage(-1)">← Anterior</button>
+                <button class="outline btn-sm-inline" id="pagerNext" onclick="changePage(1)">Siguiente →</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal: editar / eliminar llamada -->
+    <div id="editModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="editModalTitle">
+        <div class="modal">
+            <h2 id="editModalTitle"><span><span class="eyebrow">Registro</span>Editar llamada</span></h2>
+
+            <div class="grid-2" style="gap:12px;">
+                <div class="form-group">
+                    <label for="editClientId">ID de Cliente</label>
+                    <input type="text" id="editClientId" autocomplete="off">
+                </div>
+                <div class="form-group">
+                    <label for="editCallType">Tipo de Llamada</label>
+                    <input type="text" id="editCallType" list="callTypeList" autocomplete="off">
+                </div>
+            </div>
+            <div class="grid-2" style="gap:12px;">
+                <div class="form-group">
+                    <label for="editCallDate">Fecha</label>
+                    <input type="date" id="editCallDate">
+                </div>
+                <div class="form-group">
+                    <label for="editCallTime">Hora</label>
+                    <input type="time" id="editCallTime">
+                </div>
+            </div>
+            <div class="grid-2" style="gap:12px;">
+                <div class="form-group">
+                    <label for="editCallMinutes">Minutos en llamada</label>
+                    <input type="number" id="editCallMinutes" min="0" step="1">
+                </div>
+                <div class="form-group">
+                    <label for="editResolution">Resolución</label>
+                    <select id="editResolution">
+                        <option value="">— Sin especificar —</option>
+                        <option value="completed">Completada</option>
+                        <option value="dropped">Cortada / Caída</option>
+                        <option value="transferred">Transferida</option>
+                        <option value="follow_up">Requiere seguimiento</option>
+                    </select>
+                </div>
+            </div>
+            <div class="form-group">
+                <label for="editNotes">Notas breves</label>
+                <input type="text" id="editNotes" maxlength="200" autocomplete="off">
+            </div>
+
+            <div class="modal-actions">
+                <button class="outline btn-danger" id="btnEditDelete" onclick="deleteCall(editingCallId)">Eliminar</button>
+                <span style="flex:1;"></span>
+                <button class="outline" onclick="closeEditModal()">Cancelar</button>
+                <button id="btnEditSave" onclick="saveEditedCall()">Guardar cambios</button>
+            </div>
+            <div id="editFeedback" class="hidden"></div>
         </div>
     </div>
 

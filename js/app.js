@@ -32,6 +32,19 @@ document.addEventListener('DOMContentLoaded', async () => {
     document.addEventListener('visibilitychange', () => { if (!document.hidden) syncNowIfPristine(); });
     setInterval(() => { if (!document.hidden) syncNowIfPristine(); }, 30000);
 
+    // CRM: filtros, acciones de fila y modal
+    buildMacroFilter();
+    document.querySelector('#reportTable tbody').addEventListener('click', (ev) => {
+        const btn = ev.target.closest('button[data-act]');
+        if (!btn) return;
+        if (btn.dataset.act === 'edit') openEditModal(btn.dataset.id);
+        else if (btn.dataset.act === 'del') deleteCall(btn.dataset.id);
+    });
+    $('editModal').addEventListener('click', (ev) => { if (ev.target === ev.currentTarget) closeEditModal(); });
+    document.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Escape' && !$('editModal').classList.contains('hidden')) closeEditModal();
+    });
+
     await checkConnection();
     await Promise.all([loadReports(), refreshHistory(), buildMonthChipsFromData()]);
 });
@@ -56,8 +69,9 @@ function resetForm() {
     $('clientId').value = '';
     $('callType').value = '';
     $('callMinutes').value = '';
-    $('callDate').value = todayISO();
-    $('callTime').value = localHHMM();
+    $('callResolution').value = '';
+    $('callNotes').value = '';
+    $('callDate').value = todayISO();    $('callTime').value = localHHMM();
     dateTimeTouched = false;
     updateCallEstimate();
     updateTimeHint();
@@ -147,6 +161,77 @@ function searchClientId() {
     el.innerHTML = `<strong>${matches.length}</strong> llamada${matches.length === 1 ? '' : 's'} · Tipos: <em>${esc(unified)}</em>`;
 }
 
+// ===== CRM: filtros, paginación, badges y modal de edición =====
+function buildMacroFilter() {
+    const cats = [...Object.keys(MACRO_COLORS), UNLABELED];
+    $('callMacroFilter').innerHTML = '<option value="">Todas las macrocategorías</option>' +
+        cats.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
+}
+function onCallsFilterChange() {
+    tableSearch = $('callSearch').value || '';
+    tableMacroFilter = $('callMacroFilter').value || '';
+    tablePage = 1;
+    renderTable();
+}
+function clearCallFilters() {
+    $('callSearch').value = '';
+    $('callMacroFilter').value = '';
+    onCallsFilterChange();
+}
+function changePage(delta) { tablePage += delta; renderTable(); }
+function changePageSize() {
+    tablePageSize = parseInt($('pageSizeSelect').value, 10) || 25;
+    tablePage = 1;
+    renderTable();
+}
+function updatePager(total, totalPages) {
+    $('pagerInfo').textContent = total
+        ? `${total} llamada${total === 1 ? '' : 's'} · página ${tablePage} de ${totalPages}`
+        : '0 llamadas';
+    $('pagerPrev').disabled = tablePage <= 1;
+    $('pagerNext').disabled = tablePage >= totalPages;
+}
+function rowMacro(r) { return macroCategory(effectiveType(r)); }
+
+function typeBadge(row) {
+    const literal = effectiveType(row);
+    if (!literal) return '<span class="muted">—</span>';
+    const full = displayType(row) || canonType(literal);
+    const macro = rowMacro(row);
+    const label = tableMacroMode ? macro : (full.split(' / ')[0] || full);
+    const tip = [full, `Macrocategoría: ${macro}`];
+    if (canonType(literal) !== full) tip.push(`Registrado como: ${literal}`);
+    const color = MACRO_COLORS[macro] || 'var(--ink-soft)';
+    const auto = !row._type ? '<span class="auto-badge">auto</span>' : '';
+    return `<span class="type-badge" style="--badge:${color}" title="${esc(tip.join('\n'))}">${esc(label)}</span>${auto}`;
+}
+function resolutionCell(row) {
+    const label = RESOLUTIONS[row.resolution];
+    const chip = label ? `<span class="res-chip res-${esc(row.resolution)}">${esc(label)}</span>` : '';
+    const note = row.notes ? `<span class="note-ico" title="${esc(row.notes)}">📝</span>` : '';
+    return (chip || note) ? chip + note : '<span class="muted">—</span>';
+}
+
+function openEditModal(id) {
+    const r = currentCalls.find(c => String(c.id) === String(id));
+    if (!r) return;
+    editingCallId = r.id;
+    $('editClientId').value = r.client_id || '';
+    $('editCallType').value = r._type || '';
+    $('editCallDate').value = r.call_date || '';
+    $('editCallTime').value = r._time ? r._time.hhmm : '';
+    $('editCallMinutes').value = r._mins;
+    $('editResolution').value = RESOLUTIONS[r.resolution] ? r.resolution : '';
+    $('editNotes').value = r.notes || '';
+    $('editFeedback').className = 'hidden';
+    $('editModal').classList.remove('hidden');
+    $('editClientId').focus();
+}
+function closeEditModal() {
+    editingCallId = null;
+    $('editModal').classList.add('hidden');
+}
+
 function toggleTableMode() {
     tableDailyMode = $('tableDailySwitch').checked;
     tableMacroMode = $('tableMacroSwitch').checked;
@@ -157,6 +242,8 @@ function renderTable() {
     const tbody = document.querySelector('#reportTable tbody');
     const thead = $('tableHead');
     tbody.innerHTML = '';
+    $('callsToolbar').classList.toggle('hidden', tableDailyMode);
+    $('callsPager').classList.toggle('hidden', tableDailyMode);
 
     if (tableDailyMode) {
         thead.innerHTML = `<th>Fecha</th><th>Min. Llamada</th><th># Llamadas</th><th>Disponible</th><th>Diferencia</th><th>Promedio</th><th>Ganancia ($)</th>`;
@@ -188,42 +275,48 @@ function renderTable() {
         return;
     }
 
-    thead.innerHTML = `<th>Fecha</th><th>Hora</th><th>ID Cliente</th><th>Tipo</th><th>Minutos</th><th>Ganancia</th>`;
-    if (!currentCalls.length) {
-        tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--ink-faint);padding:20px;">No hay registros en el periodo seleccionado</td></tr>`;
+    thead.innerHTML = `<th>Fecha</th><th>Hora</th><th>ID Cliente</th><th>Tipo</th><th>Resolución</th><th>Minutos</th><th>Ganancia</th><th>Acciones</th>`;
+
+    const stamp = (r) => `${r.call_date || ''} ${r._time ? r._time.hhmm : '00:00'}`;
+    let rows = [...currentCalls].sort((a, b) => stamp(b).localeCompare(stamp(a)));
+
+    const q = tableSearch.trim().toLowerCase();
+    if (q) rows = rows.filter(r => r._client.toLowerCase().includes(q));
+    if (tableMacroFilter) rows = rows.filter(r => rowMacro(r) === tableMacroFilter);
+
+    if (!rows.length) {
+        const filtered = q || tableMacroFilter;
+        tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;color:var(--ink-faint);padding:20px;">${filtered ? 'Ninguna llamada coincide con los filtros' : 'No hay registros en el periodo seleccionado'}</td></tr>`;
+        updatePager(0, 1);
         return;
     }
 
-    const stamp = (r) => `${r.call_date || ''} ${r._time ? r._time.hhmm : '00:00'}`;
-    const sorted = [...currentCalls].sort((a, b) => stamp(b).localeCompare(stamp(a)));
+    const totalPages = Math.max(1, Math.ceil(rows.length / tablePageSize));
+    tablePage = Math.min(Math.max(1, tablePage), totalPages);
+    const pageRows = rows.slice((tablePage - 1) * tablePageSize, tablePage * tablePageSize);
 
-    sorted.forEach(row => {
-        let typeCell;
-        if (tableMacroMode) {
-            const cat = macroCategory(row._type);
-            typeCell = `<span>${esc(cat)}</span>`;
-        } else {
-            const literal = effectiveType(row);
-            const shown = displayType(row);
-            const isAuto = !row._type && !!literal;
-            const changed = literal && canonType(literal) !== shown;
-            const titleAttr = changed ? ` title="Registrado como: ${esc(literal)}"` : '';
-            typeCell = isAuto
-                ? `<span class="type-auto"${titleAttr}>${esc(shown)}</span><span class="auto-badge">auto</span>`
-                : `<span${titleAttr}>${esc(shown || '—')}</span>`;
-        }
+    pageRows.forEach(row => {
         const timeCell = row._time ? format12(row._time.hhmm) : esc(row.call_time || '—');
+        const actions = row.id != null
+            ? `<div class="row-actions">
+                    <button class="outline btn-icon" data-act="edit" data-id="${esc(row.id)}" title="Editar">✏️</button>
+                    <button class="outline btn-icon btn-danger" data-act="del" data-id="${esc(row.id)}" title="Eliminar">🗑</button>
+               </div>`
+            : '<span class="muted">—</span>';
         const tr = document.createElement('tr');
         tr.innerHTML = `
             <td data-label="Fecha">${esc(row.call_date || '—')}</td>
             <td data-label="Hora">${timeCell}</td>
             <td data-label="ID Cliente">${esc(row.client_id || '—')}</td>
-            <td data-label="Tipo">${typeCell}</td>
+            <td data-label="Tipo">${typeBadge(row)}</td>
+            <td data-label="Resolución">${resolutionCell(row)}</td>
             <td data-label="Minutos">${row._mins % 1 === 0 ? row._mins : row._mins.toFixed(1)}</td>
             <td data-label="Ganancia">$${row._earn.toFixed(2)}</td>
+            <td data-label="Acciones">${actions}</td>
         `;
         tbody.appendChild(tr);
     });
+    updatePager(rows.length, totalPages);
 }
 
 function calculateDiscrepancy(estimate, real) {
@@ -265,7 +358,9 @@ function exportExcel() {
             'ID Cliente': r.client_id || '',
             Tipo: tableMacroMode ? macroCategory(r._type) : (r._type || ''),
             Minutos: r._mins,
-            Ganancia: +r._earn.toFixed(2)
+            Ganancia: +r._earn.toFixed(2),
+            'Resolución': RESOLUTIONS[r.resolution] || '',
+            Notas: r.notes || ''
         }));
     }
 
