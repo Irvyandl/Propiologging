@@ -6,7 +6,6 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     $('statusSelect').addEventListener('change', () => {
         $('btnStatus').disabled = !STATUS_VALUES.has($('statusSelect').value);
-        setStatusHint('', null);
     });
     $('callMinutes').addEventListener('input', () => {
         const v = parseFloat($('callMinutes').value);
@@ -72,7 +71,8 @@ function resetForm() {
     $('callResolution').value = '';
     $('callNotes').value = '';
     $('callDate').value = todayISO();    $('callTime').value = localHHMM();
-    dateTimeTouched = false;
+       dateTimeTouched = false;
+    resetCallTimer();
     updateCallEstimate();
     updateTimeHint();
 }
@@ -213,9 +213,9 @@ function resolutionCell(row) {
 }
 
 function openEditModal(id) {
-    const r = currentCalls.find(c => String(c.id) === String(id));
+
     if (!r) return;
-    editingCallId = r.id;
+       const r = findCall(id);editingCallId = r.id;
     $('editClientId').value = r.client_id || '';
     $('editCallType').value = r._type || '';
     $('editCallDate').value = r.call_date || '';

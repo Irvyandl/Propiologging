@@ -52,8 +52,11 @@ async function saveStatus() {
     const status = $('statusSelect').value;
     if (!STATUS_VALUES.has(status)) return;
     const now = new Date();
-    const timestamp = `${localISO(now)}T${pad2(now.getHours())}:${pad2(now.getMinutes())}:${pad2(now.getSeconds())}`;
+
     const btn = $('btnStatus');
+   
+       const p = tzParts(now);
+    const timestamp = `${localISO(now)}T${p.hour}:${p.minute}:${p.second}`;
     btn.disabled = true;
     btn.textContent = '…';
     try {
@@ -78,7 +81,7 @@ async function saveStatus() {
         btn.textContent = 'Guardar';
         btn.disabled = !$('statusSelect').value;
     }
-}
+
 
 async function saveCall() {
     const client_id = $('clientId').value.trim();
@@ -87,7 +90,7 @@ async function saveCall() {
     const call_time = $('callTime').value;
     const call_minutes = parseFloat($('callMinutes').value);
     const resolution = $('callResolution') ? $('callResolution').value : '';
-    const notes = $('callNotes') ? $('callNotes').value.trim() : '';
+
 
     if (!client_id) return showFeedback('❌ Ingresa el ID de Cliente', false);
     if (!call_type) return showFeedback('❌ Selecciona o escribe el Tipo de Llamada', false);
@@ -184,7 +187,7 @@ async function saveEditedCall() {
 
 async function deleteCall(id) {
     if (id == null || id === '') return;
-    const r = currentCalls.find(c => String(c.id) === String(id));
+        const r = findCall(id);
     const detail = r ? `\n\n${r.call_date} · ${r._client} · ${r._mins} min` : '';
     if (!confirm(`¿Eliminar esta llamada? Esta acción no se puede deshacer.${detail}`)) return;
 
@@ -205,6 +208,7 @@ async function deleteCall(id) {
 async function loadReports() {
     const start = $('filterStart').value;
     const end = $('filterEnd').value;
+    loadToday();
     try {
         const [res, statuses] = await Promise.all([
             fetch(`/api/calls?start=${start}&end=${end}`),

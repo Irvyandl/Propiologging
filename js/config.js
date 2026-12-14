@@ -107,11 +107,21 @@ function esc(s) {
         .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
-function localISO(d = new Date()) {
-    return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+const TZ_FORMAT = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Managua', hourCycle: 'h23',
+    year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit'
+});
+function tzParts(d = new Date()) {
+    return Object.fromEntries(TZ_FORMAT.formatToParts(d).map(p => [p.type, p.value]));
 }
-function localHHMM(d = new Date()) {
-    return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+function localISO(d) {
+    const p = tzParts(d);
+    return `${p.year}-${p.month}-${p.day}`;
+}
+function localHHMM(d) {
+    const p = tzParts(d);
+    return `${p.hour}:${p.minute}`;
 }
 function todayISO() { return localISO(); }
 function daysAgoISO(n) {
@@ -495,8 +505,8 @@ function addToHours(arr, a, b) {
     }
 }
 function nowMinutes() {
-    const d = new Date();
-    return d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60;
+    const p = tzParts();
+    return Number(p.hour) * 60 + Number(p.minute) + Number(p.second) / 60;
 }
 function gapBreakThreshold(a, b) {
     const overlapsLunch = a < DAY_RULES.LUNCH_TO && b > DAY_RULES.LUNCH_FROM;

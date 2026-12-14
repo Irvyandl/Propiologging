@@ -19,20 +19,57 @@
 <div class="app-container">
     <header class="sticky-header">
         <div class="sticky-header-inner">
-            <h1>CallTrack · Llamadas</h1>
-            <div id="connectionStatus" class="status-loading">Verificando conexión…</div>
+            <div class="header-left">
+                <h1>CallTrack</h1>
+                <div id="connectionStatus" class="status-loading">Verificando conexión…</div>
+            </div>
+            <div class="header-status">
+                <select id="statusSelect" autocomplete="off" aria-label="Estado">
+                    <option value="" selected>Estado…</option>
+                    <option value="online">En línea</option>
+                    <option value="break">Descanso</option>
+                    <option value="offline">Fuera de línea</option>
+                </select>
+                <button id="btnStatus" class="btn-sm" onclick="saveStatus()" disabled>Guardar</button>
+                <div class="field-hint" id="statusHint"></div>
+            </div>
+            <div class="header-today">
+                <span>Hoy</span>
+                <strong id="todayMins">0 min</strong>
+                <strong id="todayEarn">$0.00</strong>
+            </div>
         </div>
+        <nav class="tab-bar" role="tablist">
+            <button class="tab-btn active" role="tab" aria-selected="true" data-tab="ops" onclick="showTab('ops')">Operación Diaria</button>
+            <button class="tab-btn" role="tab" aria-selected="false" data-tab="reports" onclick="showTab('reports')">Analítica y Reportes</button>
+            <button class="tab-btn" role="tab" aria-selected="false" data-tab="clients" onclick="showTab('clients')">Clientes y Conciliación</button>
+        </nav>
     </header>
 
-    <!-- Fila de formularios: Registro Individual (≈60%) + Conciliación de Pagos (≈40%) -->
-    <div class="forms-row">
-        <!-- Formulario Nuevo Registro -->
+    <section class="tab-panel" id="tab-ops">
+        <div class="card">
+            <h2><span><span class="eyebrow">En vivo</span>Cronómetro</span></h2>
+            <div class="timer-grid">
+                <div class="timer-box">
+                    <span class="stat-label">Llamada</span>
+                    <span class="timer-val" id="timerMain">00:00</span>
+                    <div class="timer-actions">
+                        <button id="btnTimer" onclick="toggleCallTimer()">Iniciar llamada</button>
+                    </div>
+                </div>
+                <div class="timer-box">
+                    <span class="stat-label">Hold</span>
+                    <span class="timer-val" id="timerHold">00:00</span>
+                    <div class="timer-actions">
+                        <button id="btnHold" onclick="toggleHold()" disabled>Iniciar Hold</button>
+                    </div>
+                </div>
+            </div>
+            <div id="holdLaps" class="hold-laps"></div>
+        </div>
+
         <div class="card">
             <h2><span><span class="eyebrow">Registro individual</span>Nueva Llamada</span></h2>
-
-            <div class="form-layout">
-            <div class="form-main">
-
             <div class="grid-2" style="gap:12px;">
                 <div class="form-group">
                     <label for="clientId">ID de Cliente</label>
@@ -80,51 +117,29 @@
             </div>
 
             <div class="earnings-note">
-                <div><strong>Ganancia estimada de esta llamada:</strong></div>                <div class="hint">Minutos × $0.10 · pago exclusivamente por minuto en llamada</div>
+            <div><strong>Ganancia estimada de esta llamada:</strong></div>
+                <span class="amt" id="callEstimate">$0.00</span>   
             </div>
 
             <button id="btnSave" onclick="saveCall()" style="width:100%;">Guardar llamada</button>
+            <button class="outline" onclick="clearCall()" style="width:100%; margin-top:10px;">Limpiar llamada</button>
             <div id="saveFeedback" class="hidden" style="margin-top:14px;"></div>
-            </div>
-
-            <aside class="status-side" aria-label="Registro de estado">
-                <label for="statusSelect">Estado</label>
-                <select id="statusSelect" autocomplete="off">
-                    <option value="" selected>---</option>
-                    <option value="online">En línea</option>
-                    <option value="break">Descanso</option>
-                    <option value="offline">Fuera de línea</option>
-                </select>
-                <button id="btnStatus" class="btn-sm" onclick="saveStatus()" disabled>Guardar</button>
-                <div class="field-hint" id="statusHint"></div>
-            </aside>
-            </div>
         </div>
 
-        <!-- Módulo de Conciliación de Pagos (de LogTrack) -->
         <div class="card">
-            <h2><span><span class="eyebrow">Verificación</span>Conciliación de Pagos</span></h2>
-            <div class="form-group">
-                <label>Selecciona uno o varios meses</label>
-                <div class="month-chips" id="monthChips">
-                    <span style="font-size:0.85rem; color:var(--ink-faint);">Cargando meses con datos…</span>
-                </div>
+            <h2><span><span class="eyebrow">Hoy</span>Últimas 10 llamadas</span></h2>
+            <div class="table-wrap">
+                <table id="todayTable">
+                    <thead>
+                        <tr><th>Hora</th><th>ID Cliente</th><th>Tipo</th><th>Resolución</th><th>Minutos</th><th>Ganancia</th><th>Acciones</th></tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
             </div>
-            <div class="grid-2">
-                <div class="stat-box" style="cursor:default;">
-                    <span class="stat-label">Pago estimado (min. en llamada)</span>
-                    <span class="stat-val" id="calcEarnings">$0.00</span>
-                </div>
-                <div class="form-group" style="margin:0;">
-                    <label style="text-align:center;">Pago real recibido ($)</label>
-                    <input type="number" id="realPayment" placeholder="0.00" step="0.01" style="text-align:center; font-weight:bold; color:var(--primary-dark);">
-                </div>
-            </div>
-            <button class="outline" style="width:100%; margin-top:16px;" onclick="savePayment()">Verificar discrepancia</button>
-            <div id="discrepancyBox" class="hidden discrepancy-wrap"></div>
         </div>
-    </div>
+    </section>
 
+    <section class="tab-panel hidden" id="tab-reports">
     <!-- Panel de Reportes -->
     <div class="card" id="reportsCard">
         <h2>
@@ -312,6 +327,46 @@
         </div>
     </div>
 
+    </section>
+
+    <section class="tab-panel hidden" id="tab-clients">
+        <div class="card">
+            <h2><span><span class="eyebrow">Directorio</span>Clientes</span></h2>
+            <input type="search" id="directorySearch" placeholder="Buscar por ID o alias…" autocomplete="off" oninput="renderClients()">
+            <div class="table-wrap">
+                <table id="clientsTable">
+                    <thead>
+                        <tr><th>ID Cliente</th><th>Alias</th><th>Notas</th><th>Llamadas</th><th>Minutos</th><th>Última</th><th></th></tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+            <div class="field-hint" id="directoryHint"></div>
+        </div>
+
+        <div class="card">
+            <h2><span><span class="eyebrow">Verificación</span>Conciliación de Pagos</span></h2>
+            <div class="form-group">
+                <label>Selecciona uno o varios meses</label>
+                <div class="month-chips" id="monthChips">
+                    <span style="font-size:0.85rem; color:var(--ink-faint);">Cargando meses con datos…</span>
+                </div>
+            </div>
+            <div class="grid-2">
+                <div class="stat-box" style="cursor:default;">
+                    <span class="stat-label">Pago estimado (min. en llamada)</span>
+                    <span class="stat-val" id="calcEarnings">$0.00</span>
+                </div>
+                <div class="form-group" style="margin:0;">
+                    <label style="text-align:center;">Pago real recibido ($)</label>
+                    <input type="number" id="realPayment" placeholder="0.00" step="0.01" style="text-align:center; font-weight:bold; color:var(--primary-dark);">
+                </div>
+            </div>
+            <button class="outline" style="width:100%; margin-top:16px;" onclick="savePayment()">Verificar discrepancia</button>
+            <div id="discrepancyBox" class="hidden discrepancy-wrap"></div>
+        </div>
+    </section>
+
     <!-- Modal: editar / eliminar llamada -->
     <div id="editModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="editModalTitle">
         <div class="modal">
@@ -375,6 +430,6 @@
     <script src="./js/api.js"></script>
     <script src="./js/charts.js"></script>
     <script src="./js/app.js"></script>
-</body>
+    <script src="./js/ops.js"></script>
 </body>
 </html>

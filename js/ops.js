@@ -1,0 +1,233 @@
+// ===== Pestañas =====
+function showTab(name) {
+    ['ops', 'reports', 'clients'].forEach(t => $(`tab-${t}`).classList.toggle('hidden', t !== name));
+    document.querySelectorAll('.tab-btn').forEach(b => {
+        const on = b.dataset.tab === name;
+        b.classList.toggle('active', on);
+        b.setAttribute('aria-selected', on);
+    });
+    if (name === 'reports') {
+        if (isReportDetail) renderDetailedCharts(currentCalls);
+        else renderMainChart(currentCalls, dailyStats);
+    }
+    if (name === 'clients') loadClients();
+    window.scrollTo(0, 0);
+}
+
+// ===== Cronómetro y Hold =====
+const TIMER_KEY = 'calltrack.timer';
+const emptyTimer = () => ({ start: 0, end: 0, holdStart: 0, laps: [] });
+let callTimer = emptyTimer();
+let timerInterval = null;
+
+function fmtClock(ms) {
+    const s = Math.max(0, Math.floor(ms / 1000));
+    return `${pad2(Math.floor(s / 60))}:${pad2(s % 60)}`;
+}
+// :00–:49 conserva el minuto; :50–:59 sube al siguiente
+function roundCallMinutes(ms) {
+    const s = Math.floor(ms / 1000);
+    return Math.floor(s / 60) + (s % 60 >= 50 ? 1 : 0);
+}
+function saveTimer() {
+    try { localStorage.setItem(TIMER_KEY, JSON.stringify(callTimer)); } catch (_) {}
+}
+function closeHold(at) {
+    if (!callTimer.holdStart) return;
+    callTimer.laps.push({ start: callTimer.holdStart, end: at });
+    callTimer.holdStart = 0;
+}
+function toggleCallTimer() {
+    const now = Date.now();
+    if (callTimer.start && !callTimer.end) {
+        closeHold(now);
+        callTimer.end = now;
+        $('callMinutes').value = roundCallMinutes(now - callTimer.start);
+    } else {
+        if (callTimer.end && !confirm('Hay una llamada detenida sin guardar. ¿Descartar sus tiempos?')) return;
+        callTimer = { ...emptyTimer(), start: now };
+        $('callDate').value = todayISO();
+        $('callTime').value = localHHMM();
+        $('callMinutes').value = '';
+        dateTimeTouched = true;
+        updateTimeHint();
+    }
+    updateCallEstimate();
+    saveTimer();
+    renderTimer();
+}
+function toggleHold() {
+    if (!callTimer.start || callTimer.end) return;
+    if (callTimer.holdStart) closeHold(Date.now());
+    else callTimer.holdStart = Date.now();
+    saveTimer();
+    renderTimer();
+}
+function resetCallTimer() {
+    callTimer = emptyTimer();
+    saveTimer();
+    renderTimer();
+}
+function clearCall() {
+    if (callTimer.start && !confirm('¿Limpiar la llamada actual y sus tiempos?')) return;
+    resetForm();
+    $('saveFeedback').classList.add('hidden');
+}
+function renderTimer() {
+    const { start, end, holdStart, laps } = callTimer;
+    const running = !!start && !end;
+    const now = Date.now();
+
+    $('timerMain').textContent = fmtClock(start ? (end || now) - start : 0);
+    const last = laps[laps.length - 1];
+    $('timerHold').textContent = fmtClock(holdStart ? now - holdStart : (last ? last.end - last.start : 0));
+
+    $('btnTimer').textContent = running ? 'Detener llamada' : 'Iniciar llamada';
+    $('btnTimer').classList.toggle('is-running', running);
+    $('btnHold').textContent = holdStart ? 'Detener Hold' : 'Iniciar Hold';
+    $('btnHold').classList.toggle('is-running', !!holdStart);
+    $('btnHold').disabled = !running;
+
+    const all = holdStart ? [...laps, { start: holdStart, end: now, open: true }] : laps;
+    const total = all.reduce((sum, l) => sum + (l.end - l.start), 0);
+    $('holdLaps').innerHTML = all.length
+        ? all.map((l, i) => `<div>Hold ${i + 1} · min ${fmtClock(l.start - start)} (${format12(localHHMM(new Date(l.start)))}) · <strong>${fmtClock(l.end - l.start)}</strong>${l.open ? ' en curso' : ''}</div>`).join('')
+            + `<div><strong>Total en hold: ${fmtClock(total)}</strong></div>`
+        : '';
+
+    if (running && !timerInterval) timerInterval = setInterval(renderTimer, 250);
+    if (!running && timerInterval) { clearInterval(timerInterval); timerInterval = null; }
+}
+function restoreTimer() {
+    try {
+        const saved = JSON.parse(localStorage.getItem(TIMER_KEY));
+        if (saved && saved.start && Array.isArray(saved.laps)) callTimer = saved;
+    } catch (_) {}
+    if (callTimer.start) {
+        $('callDate').value = localISO(new Date(callTimer.start));
+        $('callTime').value = localHHMM(new Date(callTimer.start));
+        if (callTimer.end) $('callMinutes').value = roundCallMinutes(callTimer.end - callTimer.start);
+        dateTimeTouched = true;
+        updateCallEstimate();
+        updateTimeHint();
+    }
+    renderTimer();
+}
+
+// ===== Hoy: header y últimas 10 =====
+let todayCalls = [];
+let todayRequestId = 0;
+
+function findCall(id) {
+    return [...currentCalls, ...todayCalls].find(c => String(c.id) === String(id));
+}
+async function loadToday() {
+    const reqId = ++todayRequestId;
+    const today = todayISO();
+    try {
+        const [res, statuses] = await Promise.all([
+            fetch(`/api/calls?start=${today}&end=${today}`),
+            fetchStatuses('', '')
+        ]);
+        const data = await res.json();
+        if (reqId !== todayRequestId || !Array.isArray(data)) return;
+        todayCalls = data.map(enrich);
+        renderToday();
+        renderLastStatus(statuses);
+    } catch (e) { console.warn('No se pudo cargar el día', e); }
+}
+function renderLastStatus(statuses) {
+    const last = statuses[statuses.length - 1];
+    if (!last) return setStatusHint('Sin registro', null);
+    const hhmm = `${pad2(Math.floor(last._min / 60))}:${pad2(Math.floor(last._min % 60))}`;
+    const date = last._date === todayISO() ? '' : ` (${last._date})`;
+    setStatusHint(`${STATUS_LABELS[last.status]} desde ${format12(hhmm)}${date}`, 'ok');
+}
+function renderToday() {
+    const mins = todayCalls.reduce((s, r) => s + r._mins, 0);
+    const earn = todayCalls.reduce((s, r) => s + r._earn, 0);
+    $('todayMins').textContent = `${Math.round(mins)} min`;
+    $('todayEarn').textContent = `$${earn.toFixed(2)}`;
+
+    const rows = [...todayCalls]
+        .sort((a, b) => ((b._time?.minutesOfDay ?? 0) - (a._time?.minutesOfDay ?? 0)) || (b.id - a.id))
+        .slice(0, 10);
+    document.querySelector('#todayTable tbody').innerHTML = rows.length ? rows.map(r => `
+        <tr>
+            <td data-label="Hora">${r._time ? format12(r._time.hhmm) : '—'}</td>
+            <td data-label="ID Cliente">${esc(r.client_id || '—')}</td>
+            <td data-label="Tipo">${typeBadge(r)}</td>
+            <td data-label="Resolución">${resolutionCell(r)}</td>
+            <td data-label="Minutos">${r._mins}</td>
+            <td data-label="Ganancia">$${r._earn.toFixed(2)}</td>
+            <td data-label="Acciones"><div class="row-actions">
+                <button class="outline btn-icon" data-act="edit" data-id="${esc(r.id)}" title="Editar">✏️</button>
+                <button class="outline btn-icon btn-danger" data-act="del" data-id="${esc(r.id)}" title="Eliminar">🗑</button>
+            </div></td>
+        </tr>`).join('')
+        : '<tr><td colspan="7" style="text-align:center;color:var(--ink-faint);">Sin llamadas hoy</td></tr>';
+}
+
+// ===== Directorio de clientes =====
+let clientDirectory = [];
+
+async function loadClients() {
+    try {
+        const res = await fetch('/api/clients');
+        const data = await res.json();
+        if (!res.ok || !Array.isArray(data)) throw new Error(data.error || 'Respuesta inválida');
+        clientDirectory = data;
+        renderClients();
+    } catch (e) {
+        $('directoryHint').textContent = `No se pudo cargar el directorio: ${e.message}`;
+    }
+}
+function renderClients() {
+    const q = $('directorySearch').value.trim().toLowerCase();
+    const found = clientDirectory.filter(c => `${c.client_id} ${c.alias || ''}`.toLowerCase().includes(q));
+    document.querySelector('#clientsTable tbody').innerHTML = found.slice(0, 50).map(c => `
+        <tr data-id="${esc(c.client_id)}">
+            <td data-label="ID Cliente">${esc(c.client_id)}</td>
+            <td data-label="Alias"><input type="text" class="cli-alias" value="${esc(c.alias)}" maxlength="80"></td>
+            <td data-label="Notas"><input type="text" class="cli-notes" value="${esc(c.notes)}" maxlength="300"></td>
+            <td data-label="Llamadas">${c.calls}</td>
+            <td data-label="Minutos">${Math.round(c.minutes || 0)}</td>
+            <td data-label="Última">${esc(c.last_date)}</td>
+            <td data-label="Guardar"><button class="outline btn-sm-inline">Guardar</button></td>
+        </tr>`).join('');
+    $('directoryHint').textContent = `${found.length} clientes${found.length > 50 ? ' · mostrando 50, usa el buscador' : ''}`;
+}
+async function saveClient(row) {
+    const client_id = row.dataset.id;
+    const alias = row.querySelector('.cli-alias').value.trim();
+    const notes = row.querySelector('.cli-notes').value.trim();
+    try {
+        const res = await fetch('/api/clients', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ client_id, alias, notes })
+        });
+        const result = await res.json();
+        if (!res.ok || !result.success) throw new Error(result.error || 'No se pudo guardar');
+        const item = clientDirectory.find(c => c.client_id === client_id);
+        if (item) Object.assign(item, { alias, notes });
+        $('directoryHint').textContent = `✔ ${client_id} guardado`;
+    } catch (e) {
+        $('directoryHint').textContent = `✖ ${e.message}`;
+    }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    restoreTimer();
+    document.querySelector('#todayTable tbody').addEventListener('click', (ev) => {
+        const btn = ev.target.closest('button[data-act]');
+        if (!btn) return;
+        if (btn.dataset.act === 'edit') openEditModal(btn.dataset.id);
+        else deleteCall(btn.dataset.id);
+    });
+    document.querySelector('#clientsTable tbody').addEventListener('click', (ev) => {
+        const btn = ev.target.closest('button');
+        if (btn) saveClient(btn.closest('tr'));
+    });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) loadToday(); });
+});
