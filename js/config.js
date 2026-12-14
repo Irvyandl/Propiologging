@@ -1,5 +1,6 @@
 const RATE = 0.10;
 const META_MINUTES = 400;
+const MONTHLY_GOAL = 7222; // meta mensual de minutos facturados
 const HISTORY_DAYS = 180;
 
 const DAYTIME_FIX = { enabled: true, from: 1, to: 5 };
@@ -258,7 +259,8 @@ function enrich(d) {
         ...d,
         _mins: mins,
         _earn: (d.earnings != null && d.earnings !== '' && !isNaN(e)) ? e : mins * RATE,
-        _time: parseTime(d.call_time),
+             _time: parseTime(d.call_time),
+        _hold: Math.max(0, Number(d.hold_minutes) || 0), // métrica interna: no entra en _mins ni _earn
         _type: cleanType(d.call_type),
         _client: (d.client_id == null ? '' : String(d.client_id)).trim() || 'Sin ID',
         _auto: null
@@ -569,7 +571,8 @@ function buildDayTimeline(calls, logs, liveNow) {
 
     const validBreaks = breaks.filter(b => b[1] > b[0]);
     const online = subtractIntervals(mergeIntervals(sessions.filter(s => s[1] > s[0])), validBreaks);
-    return { online, busy: blocks, breaks: mergeIntervals(validBreaks) };
+       const span = mergeIntervals(sessions.filter(s => s[1] > s[0])).reduce((t, s) => t + (s[1] - s[0]), 0);
+    return { online, busy: blocks, breaks: mergeIntervals(validBreaks), span };
 }
 
 function computeDailyStats(calls, statuses) {
@@ -592,16 +595,18 @@ function computeDailyStats(calls, statuses) {
         const withTime = d.calls.filter(r => r._time);
         const callMins = d.calls.reduce((s, r) => s + r._mins, 0);
         const earnings = d.calls.reduce((s, r) => s + r._earn, 0);
-        let available = 0;
+           let available = 0, spanMin = 0;
         if (withTime.length || d.logs.length) {
             const tl = buildDayTimeline(withTime, d.logs, date === today ? nowMinutes() : null);
-            available = tl.online.reduce((s, [a, b]) => s + (b - a), 0);
+                        available = tl.online.reduce((s, [a, b]) => s + (b - a), 0);
+            spanMin = tl.span;
         }
         result.push({
             date,
             call_minutes: callMins,
             total_calls: d.calls.length,
-            available_minutes: Math.round(available),
+                     available_minutes: Math.round(available),
+            break_minutes: Math.max(0, Math.round(spanMin) - Math.round(available)),
             earnings: +earnings.toFixed(2)
         });
     });

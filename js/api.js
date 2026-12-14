@@ -95,8 +95,9 @@ async function saveCall() {
     if (!call_type) return showFeedback('❌ Selecciona o escribe el Tipo de Llamada', false);
     if (!call_date) return showFeedback('❌ Selecciona una Fecha', false);
     if (!call_time) return showFeedback('❌ Selecciona una Hora', false);
-    if (isNaN(call_minutes) || call_minutes < 0) return showFeedback('❌ Ingresa minutos válidos', false);
-
+       if (isNaN(call_minutes) || call_minutes < 0) return showFeedback('❌ Ingresa minutos válidos', false);
+    const hold_minutes = Math.round(parseFloat($('callHoldMinutes').value) || 0);
+    if (hold_minutes < 0 || hold_minutes > call_minutes) return showFeedback('❌ Los minutos en Hold no pueden ser negativos ni superar los minutos en llamada', false);
     const btn = $('btnSave');
     btn.disabled = true;
     btn.textContent = 'Guardando…';
@@ -105,7 +106,7 @@ async function saveCall() {
         const res = await fetch('/api/calls', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ client_id, call_type, call_date, call_time, call_minutes, resolution, notes })
+                        body: JSON.stringify({ client_id, call_type, call_date, call_time, call_minutes, resolution, notes, hold_minutes })
         });
         const result = await res.json();
 
@@ -149,6 +150,13 @@ async function saveEditedCall() {
         return;
     }
 
+    const holdVal = Math.round(parseFloat($('editHoldMinutes').value) || 0);
+    if (holdVal < 0 || holdVal > Math.round(parseFloat(minsRaw) || 0)) {
+        fb.className = 'alert alert-bad';
+        fb.textContent = '⚠️ Los minutos en Hold no pueden ser negativos ni superar los minutos en llamada';
+        return;
+    }
+
     const btn = $('btnEditSave');
     btn.disabled = true;
     btn.textContent = 'Guardando…';
@@ -164,7 +172,8 @@ async function saveEditedCall() {
                 call_time: timeParsed.hhmm,
                 call_minutes: Math.round(parseFloat(minsRaw) || 0),
                 resolution: $('editResolution').value || null,
-                notes: ($('editNotes').value || '').trim() || null
+                notes: ($('editNotes').value || '').trim() || null,
+                hold_minutes: holdVal
             })
         });
         const result = await res.json().catch(() => ({}));
@@ -207,7 +216,8 @@ async function deleteCall(id) {
 async function loadReports() {
     const start = $('filterStart').value;
     const end = $('filterEnd').value;
-    if (typeof loadToday === 'function') loadToday();
+       if (typeof loadToday === 'function') loadToday();
+    if (typeof loadMonth === 'function') loadMonth();
     try {
         const [res, statuses] = await Promise.all([
             fetch(`/api/calls?start=${start}&end=${end}`),

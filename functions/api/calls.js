@@ -3,6 +3,11 @@
 const TARIFA = 0.10;
 const RESOLUTIONS = ['completed', 'dropped', 'transferred', 'follow_up'];
 
+// hold_minutes es solo una métrica interna: NUNCA entra en call_minutes ni en earnings.
+function parseHold(value) {
+    const n = parseFloat(value);
+    return Number.isFinite(n) && n > 0 ? Math.round(n * 10) / 10 : 0;
+}
 function jsonRes(data, status = 200) {
     return new Response(JSON.stringify(data), {
         status,
@@ -26,8 +31,13 @@ export async function onRequestPost(context) {
         const notes = (body.notes == null ? '' : String(body.notes)).trim().slice(0, 300) || null;
         const callType = (body.call_type == null ? '' : String(body.call_type)).trim() || null;
 
+          const holdMinutes = parseHold(body.hold_minutes);
+        if (holdMinutes > callMinutes) {
+            return jsonRes({ error: "Los minutos en Hold no pueden superar los minutos en llamada" }, 400);
+        }
+
         const info = await env.DB.prepare(
-            `INSERT INTO client_calls (client_id, call_type, call_date, call_time, call_minutes, earnings, resolution, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+            `INSERT INTO client_calls (client_id, call_type, call_date, call_time, call_minutes, earnings, resolution, notes, hold_minutes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
         ).bind(
             clientId,
             callType,
@@ -35,8 +45,9 @@ export async function onRequestPost(context) {
             body.call_time,
             callMinutes,
             earnings,
-            resolution,
-            notes
+                       resolution,
+            notes,
+            holdMinutes
         ).run();
 
         return jsonRes({
@@ -67,14 +78,19 @@ export async function onRequestPut(context) {
         const callMinutes = parseFloat(body.call_minutes) || 0;
         const earnings = callMinutes * TARIFA;
         const resolution = RESOLUTIONS.includes(body.resolution) ? body.resolution : null;
-        const notes = (body.notes == null ? '' : String(body.notes)).trim().slice(0, 300) || null;
+      const notes = (body.notes == null ? '' : String(body.notes)).trim().slice(0, 300) || null;
         const callType = (body.call_type == null ? '' : String(body.call_type)).trim() || null;
+        const holdMinutes = parseHold(body.hold_minutes);
+
+        if (holdMinutes > callMinutes) {
+            return jsonRes({ error: "Los minutos en Hold no pueden superar los minutos en llamada" }, 400);
+        }
 
         const info = await env.DB.prepare(
             `UPDATE client_calls
-             SET client_id = ?, call_type = ?, call_date = ?, call_time = ?, call_minutes = ?, earnings = ?, resolution = ?, notes = ?
+             SET client_id = ?, call_type = ?, call_date = ?, call_time = ?, call_minutes = ?, earnings = ?, resolution = ?, notes = ?, hold_minutes = ?
              WHERE id = ?`
-        ).bind(clientId, callType, body.call_date, body.call_time, callMinutes, earnings, resolution, notes, id).run();
+        ).bind(clientId, callType, body.call_date, body.call_time, callMinutes, earnings, resolution, notes, holdMinutes, id).run();
 
         if (!info.meta.changes) return jsonRes({ error: "Llamada no encontrada" }, 404);
         return jsonRes({ success: true, id, earnings });
@@ -82,7 +98,8 @@ export async function onRequestPut(context) {
         console.error("Error en PUT /api/calls:", e.message);
         return jsonRes({ error: e.message }, 500);
     }
-}
+    }
+
 
 // Eliminar una llamada (DELETE /api/calls?id=123)
 export async function onRequestDelete(context) {

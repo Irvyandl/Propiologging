@@ -47,6 +47,14 @@
     </header>
 
     <section class="tab-panel" id="tab-ops">
+        <div class="card month-card" id="monthCard">
+            <div class="month-head">
+                <span class="eyebrow">Meta mensual</span>
+                <span class="month-text" id="monthText">Cargando…</span>
+            </div>
+            <div class="meta-bar"><div class="meta-fill" id="monthFill" style="width:0%"></div></div>
+            <div class="stat-sub" id="monthSub"></div>
+        </div>
         <div class="card">
             <h2><span><span class="eyebrow">En vivo</span>Cronómetro</span></h2>
             <div class="timer-grid">
@@ -74,6 +82,7 @@
                 <div class="form-group">
                     <label for="clientId">ID de Cliente</label>
                     <input type="text" id="clientId" placeholder="Ej: CLI-2841" required autocomplete="off">
+                    <div id="clientHint" class="client-hint hidden"></div>
                 </div>
                 <div class="form-group">
                     <label for="callType">Tipo de Llamada</label>
@@ -97,6 +106,11 @@
             <div class="form-group">
                 <label for="callMinutes">Minutos en llamada</label>
                 <input type="number" id="callMinutes" placeholder="0" min="0" step="1" required>
+            </div>
+
+            <div class="form-group">
+                <label for="callHoldMinutes">Minutos en Hold <span style="font-weight:400;color:var(--ink-faint);">(opcional · solo control interno, no suma a minutos ni ganancias)</span></label>
+                <input type="number" id="callHoldMinutes" placeholder="0" min="0" step="1" inputmode="numeric">
             </div>
 
 
@@ -200,6 +214,21 @@
             </div>
         </div>
 
+
+       <!-- KPI mensual dinámico (meta 7,222 min) -->
+        <div class="kpi-row" id="monthKpiRow">
+            <div class="stat-box" style="cursor:default; text-align:left;">
+                <span class="stat-label">Ritmo necesario hoy (meta mensual)</span>
+                <span class="stat-val" id="kpiPaceVal" style="font-size:1.3rem;">—</span>
+                <div class="stat-sub" id="kpiPaceNote"></div>
+            </div>
+            <div class="stat-box" style="cursor:default; text-align:left;">
+                <span class="stat-label">Promedio real L–V del mes vs meta base</span>
+                <span class="stat-val" id="kpiMonthAvgVal" style="font-size:1.3rem;">—</span>
+                <div class="stat-sub" id="kpiMonthAvgNote"></div>
+            </div>
+        </div>
+
         <!-- Vista General: un solo gráfico dinámico -->
         <div id="generalChartWrap" class="chart-container">
             <canvas id="mainChart"></canvas>
@@ -261,10 +290,23 @@
                     <div id="clientSearchResult" style="font-size:0.88rem; color:var(--ink-soft); min-height:2.4em;"></div>
                 </div>
                 <div class="chart-wrap hidden" id="clientAnalysisChartWrap"><canvas id="chartClientAnalysis"></canvas></div>
-                <div class="chart-caption hidden" id="cap-clientAnalysis"></div>
+                              <div class="chart-caption hidden" id="cap-clientAnalysis"></div>
+            </div>
+
+            <!-- Hold: métrica interna (no es chart-card interactivo) -->
+            <div class="chart-card hold-card">
+                <div class="card-head">
+                    <div><h3>Hold · control interno</h3><div class="card-sub">No se suma a minutos facturables ni a ganancias</div></div>
+                </div>
+                <div class="hold-stats">
+                    <div><span class="stat-val" id="holdTotal">0</span><span class="stat-label">Min. en Hold</span></div>
+                    <div><span class="stat-val" id="holdPct">0%</span><span class="stat-label">% sobre min. en llamada</span></div>
+                    <div><span class="stat-val" id="holdCalls">0</span><span class="stat-label">Llamadas con Hold</span></div>
+                    <div><span class="stat-val" id="holdAvg">0m</span><span class="stat-label">Hold prom. (llamadas con Hold)</span></div>
+                </div>
+                <div class="chart-caption" id="holdNote"></div>
             </div>
         </div>
-
         <div class="table-switches">
             <div class="switch-container">
                 <span>Por llamada</span>
@@ -407,6 +449,10 @@
                     </select>
                 </div>
             </div>
+                       <div class="form-group">
+                <label for="editHoldMinutes">Minutos en Hold <span style="font-weight:400;color:var(--ink-faint);">(solo control interno)</span></label>
+                <input type="number" id="editHoldMinutes" min="0" step="1" inputmode="numeric">
+            </div>
             <div class="form-group">
                 <label for="editNotes">Notas breves</label>
                 <input type="text" id="editNotes" maxlength="200" autocomplete="off">
@@ -430,6 +476,7 @@
     <script src="./js/api.js"></script>
     <script src="./js/charts.js"></script>
     <script src="./js/app.js"></script>
-    <script src="./js/ops.js"></script>
+      <script src="./js/ops.js"></script>
+    <script src="./js/crm.js"></script>
 </body>
 </html>

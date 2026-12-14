@@ -68,6 +68,8 @@ function resetForm() {
     $('clientId').value = '';
     $('callType').value = '';
     $('callMinutes').value = '';
+    $('callHoldMinutes').value = '';
+    if (typeof clearClientHint === 'function') clearClientHint();
     $('callResolution').value = '';
     $('callNotes').value = '';
     $('callDate').value = todayISO();    $('callTime').value = localHHMM();
@@ -109,7 +111,8 @@ function updateSummary(calls, days) {
     days.forEach(d => {
         if (!nonWorkingReason(d.date)) tDiff += (d.available_minutes || 0) - (d.call_minutes || 0);
     });
-    $('totalDiff').textContent = Math.round(tDiff);
+     $('totalDiff').textContent = Math.round(tDiff);
+    if (typeof updateHoldCard === 'function') updateHoldCard(calls);
 }
 
 function idleRatioWeekdays(days) {
@@ -220,7 +223,8 @@ function openEditModal(id) {
     $('editCallType').value = r._type || '';
     $('editCallDate').value = r.call_date || '';
     $('editCallTime').value = r._time ? r._time.hhmm : '';
-    $('editCallMinutes').value = r._mins;
+        $('editCallMinutes').value = r._mins;
+    $('editHoldMinutes').value = r._hold || '';
     $('editResolution').value = RESOLUTIONS[r.resolution] ? r.resolution : '';
     $('editNotes').value = r.notes || '';
     $('editFeedback').className = 'hidden';
@@ -266,7 +270,7 @@ function renderTable() {
             tr.innerHTML = `<td data-label="Fecha">${esc(row.date)}</td>
                 <td data-label="Min. Llamada">${Math.round(call)}</td>
                 <td data-label="# Llamadas">${calls}</td>
-                <td data-label="Disponible">${Math.round(avail)}</td>
+                <td data-label="Disponible">${Math.round(avail)}${row.break_minutes > 0 ? `<div class="avail-sub">+ ${row.break_minutes} desc. = ${Math.round(avail) + row.break_minutes} total</div>` : ''}</td>
                 <td data-label="Diferencia" style="color:${diffColor}; font-weight:700;">${diffShown}</td>
                 <td data-label="Promedio">${avg} min</td>
                 <td data-label="Ganancia">$${gan}</td>`;
@@ -360,7 +364,8 @@ function exportExcel() {
             Minutos: r._mins,
             Ganancia: +r._earn.toFixed(2),
             'Resolución': RESOLUTIONS[r.resolution] || '',
-            Notas: r.notes || ''
+                  Notas: r.notes || '',
+            'Hold (min)': r._hold || 0
         }));
     }
 

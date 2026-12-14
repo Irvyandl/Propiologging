@@ -37,18 +37,30 @@ function closeHold(at) {
     callTimer.laps.push({ start: callTimer.holdStart, end: at });
     callTimer.holdStart = 0;
 }
+function syncHoldField() {
+    const field = $('callHoldMinutes');
+    if (!field) return;
+    if (!callTimer.start) { field.value = ''; return; }
+    const now = Date.now();
+    const totalMs = callTimer.laps.reduce((s, l) => s + (l.end - l.start), 0)
+        + (callTimer.holdStart ? now - callTimer.holdStart : 0);
+    const mins = roundCallMinutes(totalMs);
+    field.value = mins > 0 ? mins : '';
+}
 function toggleCallTimer() {
     const now = Date.now();
     if (callTimer.start && !callTimer.end) {
         closeHold(now);
         callTimer.end = now;
         $('callMinutes').value = roundCallMinutes(now - callTimer.start);
+        syncHoldField();
     } else {
         if (callTimer.end && !confirm('Hay una llamada detenida sin guardar. ¿Descartar sus tiempos?')) return;
         callTimer = { ...emptyTimer(), start: now };
         $('callDate').value = todayISO();
         $('callTime').value = localHHMM();
         $('callMinutes').value = '';
+        $('callHoldMinutes').value = '';
         dateTimeTouched = true;
         updateTimeHint();
     }
@@ -60,6 +72,7 @@ function toggleHold() {
     if (!callTimer.start || callTimer.end) return;
     if (callTimer.holdStart) closeHold(Date.now());
     else callTimer.holdStart = Date.now();
+    syncHoldField();
     saveTimer();
     renderTimer();
 }
@@ -87,6 +100,7 @@ function renderTimer() {
     $('btnHold').textContent = holdStart ? 'Detener Hold' : 'Iniciar Hold';
     $('btnHold').classList.toggle('is-running', !!holdStart);
     $('btnHold').disabled = !running;
+    if (holdStart) syncHoldField(); // acumula en vivo mientras el Hold está abierto
 
     const all = holdStart ? [...laps, { start: holdStart, end: now, open: true }] : laps;
     const total = all.reduce((sum, l) => sum + (l.end - l.start), 0);
@@ -107,6 +121,7 @@ function restoreTimer() {
         $('callDate').value = localISO(new Date(callTimer.start));
         $('callTime').value = localHHMM(new Date(callTimer.start));
         if (callTimer.end) $('callMinutes').value = roundCallMinutes(callTimer.end - callTimer.start);
+        syncHoldField();
         dateTimeTouched = true;
         updateCallEstimate();
         updateTimeHint();
