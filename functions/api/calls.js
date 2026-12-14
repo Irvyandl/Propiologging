@@ -14,34 +14,39 @@ export async function onRequestPost(context) {
     try {
         const { request, env } = context;
         const body = await request.json();
-        const tarifa = 0.10;
-        const callMinutes = parseFloat(body.call_minutes) || 0;
-        const earnings = callMinutes * tarifa;
 
-         const resolution = RESOLUTIONS.includes(body.resolution) ? body.resolution : null;
+        const clientId = (body.client_id == null ? '' : String(body.client_id)).trim();
+        if (!clientId || !body.call_date || !body.call_time) {
+            return jsonRes({ error: "Faltan campos obligatorios (client_id, call_date, call_time)" }, 400);
+        }
+
+        const callMinutes = parseFloat(body.call_minutes) || 0;
+        const earnings = callMinutes * TARIFA;
+        const resolution = RESOLUTIONS.includes(body.resolution) ? body.resolution : null;
         const notes = (body.notes == null ? '' : String(body.notes)).trim().slice(0, 300) || null;
+        const callType = (body.call_type == null ? '' : String(body.call_type)).trim() || null;
 
         const info = await env.DB.prepare(
             `INSERT INTO client_calls (client_id, call_type, call_date, call_time, call_minutes, earnings, resolution, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
         ).bind(
-            body.client_id, 
-            body.call_type || null, 
-            body.call_date, 
-            body.call_time, 
-            callMinutes, 
-             earnings,
+            clientId,
+            callType,
+            body.call_date,
+            body.call_time,
+            callMinutes,
+            earnings,
             resolution,
             notes
         ).run();
 
-        return new Response(JSON.stringify({ success: true, id: info.meta.last_row_id, earnings: earnings }), {            headers: { "Content-Type": "application/json" }
+        return jsonRes({
+            success: true,
+            id: info.meta?.last_row_id ?? null,
+            earnings
         });
     } catch (e) {
         console.error("Error en POST /api/calls:", e.message);
-        return new Response(JSON.stringify({ error: e.message }), { 
-            status: 500,
-            headers: { "Content-Type": "application/json" }
-        });
+        return jsonRes({ error: e.message }, 500);
     }
 }
 
