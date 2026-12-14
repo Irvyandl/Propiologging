@@ -103,7 +103,7 @@ async function saveCall() {
     const call_minutes = Math.round(parseFloat(call_minutes_raw) || 0);
     const call_time = timeParsed.hhmm;
 
-    const btn = $('btnSave');
+  const btn = $('btnSave');
     btn.disabled = true;
     btn.textContent = 'Guardando…';
 
@@ -111,22 +111,26 @@ async function saveCall() {
         const res = await fetch('/api/calls', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ client_id, call_type, call_date, call_time, call_minutes, resolution, notes })        });
+            body: JSON.stringify({ client_id, call_type, call_date, call_time, call_minutes, resolution, notes })
+        });
         const result = await res.json();
 
         if (res.ok && (result.success || result.id)) {
             const earnings = result.earnings != null ? result.earnings : (call_minutes * RATE);
             showFeedback(`✅ Llamada guardada (${format12(call_time)}). Ganancia: <strong>$${Number(earnings).toFixed(2)}</strong>`, true);
-            resetForm();
-            await Promise.all([loadReports(), refreshHistory(), buildMonthChipsFromData()]);
+            try { resetForm(); } catch (err) { console.warn('resetForm:', err); }
+            Promise.all([loadReports(), refreshHistory(), buildMonthChipsFromData()]).catch(err => console.warn('Recarga:', err));
         } else {
             showFeedback(`❌ Error: ${esc(result.error || 'No se pudo guardar')}`, false);
         }
     } catch (e) {
+        console.error('Error real en saveCall:', e);
         showFeedback('❌ Error de red', false);
     } finally {
         btn.disabled = false;
         btn.textContent = 'Guardar llamada';
+    }
+}
     }
 }
 
