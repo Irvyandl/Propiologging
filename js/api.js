@@ -368,3 +368,4 @@ async function savePayment() {
         else alert('Error: ' + (result.error || 'desconocido'));
     } catch (e) { alert('Error de red'); }
 }
+}
