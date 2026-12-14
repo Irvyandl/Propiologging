@@ -213,9 +213,9 @@ function resolutionCell(row) {
 }
 
 function openEditModal(id) {
-
+    const r = findCall(id);
     if (!r) return;
-       const r = findCall(id);editingCallId = r.id;
+    editingCallId = r.id;
     $('editClientId').value = r.client_id || '';
     $('editCallType').value = r._type || '';
     $('editCallDate').value = r.call_date || '';
