@@ -81,29 +81,21 @@ async function saveStatus() {
 }
 
 async function saveCall() {
-    const client_id = ($('clientId').value || '').trim();
-    const call_type = resolveTypeSpelling($('callType').value || '');
+    const client_id = $('clientId').value.trim();
+    const call_type = $('callType').value.trim();
     const call_date = $('callDate').value;
-    const timeParsed = parseTime($('callTime').value);
-    const call_minutes_raw = $('callMinutes').value;
-    const resolution = $('callResolution').value || null;
-    const notes = ($('callNotes').value || '').trim() || null;
-    const missing = [];
-    if (!client_id) missing.push('ID de Cliente');
-    if (!call_type) missing.push('Tipo de Llamada');
-    if (!call_date) missing.push('Fecha');
-    if (!timeParsed) missing.push('Hora');
-    if (call_minutes_raw === '' || call_minutes_raw === null) missing.push('Minutos en llamada');
+    const call_time = $('callTime').value;
+    const call_minutes = parseFloat($('callMinutes').value);
+    const resolution = $('callResolution') ? $('callResolution').value : '';
+    const notes = $('callNotes') ? $('callNotes').value.trim() : '';
 
-    if (missing.length > 0) {
-        showFeedback(`⚠️ Faltan campos: <strong>${missing.join(', ')}</strong>`, false);
-        return;
-    }
+    if (!client_id) return showFeedback('❌ Ingresa el ID de Cliente', false);
+    if (!call_type) return showFeedback('❌ Selecciona o escribe el Tipo de Llamada', false);
+    if (!call_date) return showFeedback('❌ Selecciona una Fecha', false);
+    if (!call_time) return showFeedback('❌ Selecciona una Hora', false);
+    if (isNaN(call_minutes) || call_minutes <= 0) return showFeedback('❌ Ingresa minutos válidos', false);
 
-    const call_minutes = Math.round(parseFloat(call_minutes_raw) || 0);
-    const call_time = timeParsed.hhmm;
-
-  const btn = $('btnSave');
+    const btn = $('btnSave');
     btn.disabled = true;
     btn.textContent = 'Guardando…';
 
@@ -129,8 +121,6 @@ async function saveCall() {
     } finally {
         btn.disabled = false;
         btn.textContent = 'Guardar llamada';
-    }
-}
     }
 }
 
