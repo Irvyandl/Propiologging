@@ -70,10 +70,9 @@ const STATUS_VALUES = new Set(['online', 'break', 'offline']);
 
 // CRM: resolución de llamada (código guardado en D1 -> etiqueta mostrada)
 const RESOLUTIONS = {
-    completed: 'Completada',
-    dropped: 'Cortada / Caída',
-    transferred: 'Transferida',
-    follow_up: 'Requiere seguimiento'
+    completed: 'Completed',
+    dropped: 'Hung Up / Dropped',
+    transferred: 'Transferred'
 };
 
 // CRM: estado de la tabla de llamadas (filtros, paginación, edición)
