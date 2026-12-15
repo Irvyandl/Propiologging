@@ -24,10 +24,10 @@ function fmtClock(ms) {
     const s = Math.max(0, Math.floor(ms / 1000));
     return `${pad2(Math.floor(s / 60))}:${pad2(s % 60)}`;
 }
-// :00–:49 conserva el minuto; :50–:59 sube al siguiente
+// :00–:43 conserva el minuto; :44–:59 sube al siguiente
 function roundCallMinutes(ms) {
     const s = Math.floor(ms / 1000);
-    return Math.floor(s / 60) + (s % 60 >= 50 ? 1 : 0);
+    return Math.floor(s / 60) + (s % 60 >= 44 ? 1 : 0);
 }
 function saveTimer() {
     try { localStorage.setItem(TIMER_KEY, JSON.stringify(callTimer)); } catch (_) {}
