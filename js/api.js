@@ -284,22 +284,22 @@ async function updateVariation(days, startStr, endStr) {
     note.innerText = `Tiempo no productivo (solo L–V): ${startStr} → ${endStr} vs ${prevStart} → ${prevEnd}`;
 }
 
+let monthChipsKey = null; // caché en memoria de la lista de meses
 async function buildMonthChipsFromData() {
     const container = $('monthChips');
-    container.innerHTML = '<span style="font-size:0.85rem;color:var(--ink-faint);">Cargando…</span>';
+    if (monthChipsKey === null) container.innerHTML = '<span style="font-size:0.85rem;color:var(--ink-faint);">Cargando…</span>';
     try {
-        const res = await fetch('/api/calls?start=2020-01-01&end=2030-12-31');
-        const logs = await res.json();
-        if (!Array.isArray(logs) || logs.length === 0) {
+        const res = await fetch('/api/calls?months=1');
+        const months = await res.json();
+        if (!Array.isArray(months) || months.length === 0) {
+            monthChipsKey = null;
+            selectedMonths.clear();
             container.innerHTML = '<span style="font-size:0.85rem;color:var(--ink-faint);">Sin datos aún</span>';
             return;
         }
-        const monthsSet = new Set();
-        logs.forEach(l => {
-            const d = l.call_date || l.date;
-            if (d) monthsSet.add(String(d).slice(0, 7));
-        });
-        const months = [...monthsSet].sort().reverse();
+        // Mismos meses que la vez anterior: se conservan chips y selección, solo se recalcula el pago
+        if (months.join() === monthChipsKey) return loadPaymentComparison();
+        monthChipsKey = months.join();
         container.innerHTML = '';
         selectedMonths.clear();
         months.forEach((val, idx) => {

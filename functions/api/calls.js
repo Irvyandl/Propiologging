@@ -37,7 +37,9 @@ export async function onRequestPost(context) {
         }
 
         const info = await env.DB.prepare(
-            `INSERT INTO client_calls (client_id, call_type, call_date, call_time, call_minutes, earnings, resolution, notes, hold_minutes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+            `INSERT INTO client_calls (client_id, call_type, call_date, call_time, call_minutes, earnings, resolution, notes, hold_minutes)
+             SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?
+             WHERE NOT EXISTS (SELECT 1 FROM client_calls WHERE call_date = ? AND ${SQL_NORM_TIME} = ?)`
         ).bind(
             clientId,
             callType,
@@ -47,8 +49,14 @@ export async function onRequestPost(context) {
             earnings,
                        resolution,
             notes,
-            holdMinutes
+            holdMinutes,
+            body.call_date,
+            normTime(body.call_time)
         ).run();
+
+        if (!info.meta?.changes) {
+            return jsonRes({ error: `Llamada duplicada: ya existe una el ${body.call_date} a las ${normTime(body.call_time)}. No se guardó.` }, 409);
+        }
 
         return jsonRes({
             success: true,
@@ -60,6 +68,19 @@ export async function onRequestPost(context) {
         return jsonRes({ error: e.message }, 500);
     }
 }
+
+// HH:MM normalizado, con la misma regla diurna de la app (01–05 h se leen como PM)
+function normTime(raw) {
+    const m = String(raw == null ? '' : raw).trim().match(/^(\d{1,2}):(\d{2})/);
+    if (!m) return String(raw).trim();
+    let h = parseInt(m[1], 10);
+    if (h >= 1 && h <= 5) h += 12;
+    return `${String(h).padStart(2, '0')}:${m[2]}`;
+}
+// El mismo cálculo sobre la columna call_time (para comparar en SQL)
+const SQL_NORM_TIME = `printf('%02d:%s',
+    CASE WHEN CAST(call_time AS INTEGER) BETWEEN 1 AND 5 THEN CAST(call_time AS INTEGER) + 12 ELSE CAST(call_time AS INTEGER) END,
+    substr(call_time, instr(call_time, ':') + 1, 2))`;
 
 // Editar una llamada (PUT /api/calls)  ·  body: { id, client_id, call_type, call_date, call_time, call_minutes, resolution, notes }
 export async function onRequestPut(context) {
@@ -124,6 +145,20 @@ export async function onRequestGet(context) {
     const end = url.searchParams.get('end');
 
     try {
+        // Lista de meses con datos: salta de mes en mes por el índice (~1 lectura por mes)
+        if (url.searchParams.get('months') === '1') {
+            const { results } = await env.DB.prepare(`
+                WITH RECURSIVE m(month) AS (
+                    SELECT substr(MAX(call_date), 1, 7) FROM client_calls
+                    UNION ALL
+                    SELECT substr((SELECT MAX(call_date) FROM client_calls WHERE call_date < m.month || '-01'), 1, 7)
+                    FROM m WHERE m.month IS NOT NULL
+                )
+                SELECT month FROM m WHERE month IS NOT NULL
+            `).all();
+            return jsonRes((results || []).map(r => r.month));
+        }
+
         let query = "SELECT * FROM client_calls ORDER BY call_date DESC, call_time DESC LIMIT 500";
         let params = [];
         

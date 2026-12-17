@@ -142,7 +142,7 @@ async function loadToday() {
     try {
         const [res, statuses] = await Promise.all([
             fetch(`/api/calls?start=${today}&end=${today}`),
-            fetchStatuses('', '')
+            fetchLastStatus()
         ]);
         const data = await res.json();
         if (reqId !== todayRequestId || !Array.isArray(data)) return;
@@ -150,6 +150,13 @@ async function loadToday() {
         renderToday();
         renderLastStatus(statuses);
     } catch (e) { console.warn('No se pudo cargar el día', e); }
+}
+async function fetchLastStatus() {
+    try {
+        const res = await fetch('/api/status?last=1');
+        const data = res.ok ? await res.json() : [];
+        return Array.isArray(data) ? data.map(enrichStatus).filter(Boolean) : [];
+    } catch (e) { return []; }
 }
 function renderLastStatus(statuses) {
     const last = statuses[statuses.length - 1];

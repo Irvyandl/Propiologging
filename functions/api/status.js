@@ -10,7 +10,11 @@ export async function onRequestOptions() {
 
 // Leer historial de estados y breaks (GET /api/status)
 export async function onRequestGet(context) {
-  const { env } = context;
+  const { env, request } = context;
+  const url = new URL(request.url);
+  const start = url.searchParams.get('start');
+  const end = url.searchParams.get('end');
+  const onlyLast = url.searchParams.get('last') === '1';
   const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
     "Content-Type": "application/json",
@@ -26,9 +30,15 @@ export async function onRequestGet(context) {
       )
     `).run();
 
-    const { results } = await env.DB.prepare(
-      "SELECT id, status, timestamp, date_only FROM status_logs ORDER BY timestamp ASC"
-    ).all();
+    let query = "SELECT id, status, timestamp, date_only FROM status_logs";
+    const where = [];
+    const params = [];
+    if (start) { where.push("timestamp >= ?"); params.push(start); }
+    if (end) { where.push("timestamp < date(?, '+1 day')"); params.push(end); }
+    if (where.length) query += " WHERE " + where.join(" AND ");
+    query += onlyLast ? " ORDER BY timestamp DESC, id DESC LIMIT 1" : " ORDER BY timestamp ASC";
+
+    const { results } = await env.DB.prepare(query).bind(...params).all();
 
     return new Response(JSON.stringify(results || []), {
       status: 200,
