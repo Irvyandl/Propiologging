@@ -192,6 +192,33 @@ function renderToday() {
 
 // ===== Directorio de clientes =====
 let clientDirectory = [];
+const openGroups = new Set();
+
+// Agrupación solo visual: alias.trim().toLowerCase() || client_id (D1 no se modifica)
+function clientGroup(clientId) {
+    const c = clientDirectory.find(x => String(x.client_id).trim() === clientId);
+    const alias = c && c.alias ? String(c.alias).trim() : '';
+    return { key: alias.toLowerCase() || clientId, label: alias || clientId };
+}
+function refreshAliasViews() {
+    if (!isReportDetail || $('tab-reports').classList.contains('hidden')) return;
+    renderTopClientsChart(currentCalls);
+    renderLowClientsChart(currentCalls);
+}
+function groupDirectory() {
+    const groups = new Map();
+    clientDirectory.forEach(c => {
+        const alias = String(c.alias || '').trim();
+        const key = alias.toLowerCase() || c.client_id;
+        if (!groups.has(key)) groups.set(key, { key, alias, members: [], calls: 0, minutes: 0, last: '' });
+        const g = groups.get(key);
+        g.members.push(c);
+        g.calls += Number(c.calls) || 0;
+        g.minutes += Number(c.minutes) || 0;
+        if ((c.last_date || '') > g.last) g.last = c.last_date;
+    });
+    return [...groups.values()].sort((a, b) => b.last.localeCompare(a.last));
+}
 
 async function loadClients() {
     try {
@@ -206,17 +233,30 @@ async function loadClients() {
 }
 function renderClients() {
     const q = $('directorySearch').value.trim().toLowerCase();
-    const found = clientDirectory.filter(c => `${c.client_id} ${c.alias || ''}`.toLowerCase().includes(q));
-    document.querySelector('#clientsTable tbody').innerHTML = found.slice(0, 50).map(c => `
-        <tr data-id="${esc(c.client_id)}">
-            <td data-label="ID Cliente">${esc(c.client_id)}</td>
+       const found = groupDirectory().filter(g => g.members.some(c => `${c.client_id} ${c.alias || ''}`.toLowerCase().includes(q)));
+    const clientRow = (c, group) => `
+        <tr data-id="${esc(c.client_id)}"${group ? ` class="cli-member${openGroups.has(group) ? '' : ' hidden'}"` : ''}>
+            <td data-label="ID Cliente">${group ? '↳ ' : ''}${esc(c.client_id)}</td>
             <td data-label="Alias"><input type="text" class="cli-alias" value="${esc(c.alias)}" maxlength="80"></td>
             <td data-label="Notas"><input type="text" class="cli-notes" value="${esc(c.notes)}" maxlength="300"></td>
             <td data-label="Llamadas">${c.calls}</td>
             <td data-label="Minutos">${Math.round(c.minutes || 0)}</td>
             <td data-label="Última">${esc(c.last_date)}</td>
             <td data-label="Guardar"><button class="outline btn-sm-inline">Guardar</button></td>
-        </tr>`).join('');
+        </tr>`;
+    document.querySelector('#clientsTable tbody').innerHTML = found.slice(0, 50).map(g => {
+        if (g.members.length === 1) return clientRow(g.members[0]);
+        return `
+        <tr data-group="${esc(g.key)}">
+            <td data-label="ID Cliente"><strong>${g.members.length} IDs agrupados</strong></td>
+            <td data-label="Alias"><strong>${esc(g.alias || g.key)}</strong></td>
+            <td data-label="Notas">—</td>
+            <td data-label="Llamadas">${g.calls}</td>
+            <td data-label="Minutos">${Math.round(g.minutes)}</td>
+            <td data-label="Última">${esc(g.last)}</td>
+            <td data-label="IDs"><button class="outline btn-sm-inline" data-toggle="1">${openGroups.has(g.key) ? 'Ocultar' : 'Ver IDs'}</button></td>
+        </tr>` + g.members.map(c => clientRow(c, g.key)).join('');
+    }).join('');
     $('directoryHint').textContent = `${found.length} clientes${found.length > 50 ? ' · mostrando 50, usa el buscador' : ''}`;
 }
 async function saveClient(row) {
@@ -233,6 +273,9 @@ async function saveClient(row) {
         if (!res.ok || !result.success) throw new Error(result.error || 'No se pudo guardar');
         const item = clientDirectory.find(c => c.client_id === client_id);
         if (item) Object.assign(item, { alias, notes });
+        if (alias) openGroups.add(alias.toLowerCase());
+        renderClients();
+        refreshAliasViews();
         $('directoryHint').textContent = `✔ ${client_id} guardado`;
     } catch (e) {
         $('directoryHint').textContent = `✖ ${e.message}`;
@@ -249,7 +292,12 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     document.querySelector('#clientsTable tbody').addEventListener('click', (ev) => {
         const btn = ev.target.closest('button');
-        if (btn) saveClient(btn.closest('tr'));
+        if (!btn) return;
+        if (btn.dataset.toggle) {
+            const key = btn.closest('tr').dataset.group;
+            if (openGroups.has(key)) openGroups.delete(key); else openGroups.add(key);
+            renderClients();
+        } else saveClient(btn.closest('tr'));
     });
     document.addEventListener('visibilitychange', () => { if (!document.hidden) loadToday(); });
 });

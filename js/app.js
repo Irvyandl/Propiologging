@@ -154,14 +154,18 @@ function searchClientId() {
         el.innerHTML = '<span style="color:var(--ink-faint)">Ingresa un ID de cliente</span>';
         return;
     }
-    const matches = currentCalls.filter(r => r._client.toLowerCase() === q || r._client.toLowerCase().includes(q));
+    const keys = new Set(currentCalls
+        .filter(r => r._client.toLowerCase().includes(q) || clientGroup(r._client).key.toLowerCase().includes(q))
+        .map(r => clientGroup(r._client).key));
+    const matches = currentCalls.filter(r => keys.has(clientGroup(r._client).key));
     if (!matches.length) {
         el.innerHTML = `No se encontraron llamadas para <strong>${esc(q)}</strong>`;
         return;
     }
     const types = [...new Set(matches.map(r => r._type).filter(Boolean))].sort();
     const unified = types.length ? types.map(t => canonType(t)).join(' / ') : 'Sin tipo registrado';
-    el.innerHTML = `<strong>${matches.length}</strong> llamada${matches.length === 1 ? '' : 's'} · Tipos: <em>${esc(unified)}</em>`;
+    const ids = new Set(matches.map(r => r._client)).size;
+    el.innerHTML = `<strong>${matches.length}</strong> llamada${matches.length === 1 ? '' : 's'}${ids > 1 ? ` · ${ids} IDs` : ''} · Tipos: <em>${esc(unified)}</em>`;
 }
 
 // ===== CRM: filtros, paginación, badges y modal de edición =====
@@ -360,7 +364,7 @@ function exportExcel() {
             Fecha: r.call_date || '',
             Hora: r._time ? r._time.hhmm : (r.call_time || ''),
             'ID Cliente': r.client_id || '',
-            Tipo: tableMacroMode ? macroCategory(r._type) : (r._type || ''),
+            Tipo: macroCategory(effectiveType(r)),
             Minutos: r._mins,
             Ganancia: +r._earn.toFixed(2),
             'Resolución': RESOLUTIONS[r.resolution] || '',
@@ -414,7 +418,7 @@ function exportPDF() {
             r.call_date || '',
             r._time ? r._time.hhmm : (r.call_time || ''),
             r.client_id || '',
-            tableMacroMode ? macroCategory(r._type) : (r._type || ''),
+               macroCategory(effectiveType(r)),
             r._mins % 1 === 0 ? r._mins : r._mins.toFixed(1),
             r._earn.toFixed(2)
         ]);

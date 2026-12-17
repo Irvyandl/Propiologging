@@ -344,9 +344,10 @@ function clientStats(data) {
     const map = {};
     data.forEach(r => {
         if (r._client === 'Sin ID') return;
-        if (!map[r._client]) map[r._client] = { id: r._client, minutes: 0, calls: 0 };
-        map[r._client].minutes += r._mins;
-        map[r._client].calls += 1;
+        const g = clientGroup(r._client);
+        if (!map[g.key]) map[g.key] = { key: g.key, id: g.label, minutes: 0, calls: 0 };
+        map[g.key].minutes += r._mins;
+        map[g.key].calls += 1;
     });
     return Object.values(map);
 }
@@ -408,10 +409,12 @@ function renderTopClientsChart(allData) {
     setCaption('clients', exclusionNote(excludedDays));
     const top = rankClients(work, 'calls', 'desc');
     const topIds = top.map(t => t.id);
+    const labelByKey = new Map(top.map(t => [t.key, t.id]));
     const counts = {};
     work.forEach(r => {
-        if (!r._time || !topIds.includes(r._client)) return;
-        const k = `${r._client}|${r._time.h}`;
+        const label = labelByKey.get(clientGroup(r._client).key);
+        if (!r._time || !label) return;
+        const k = `${label}|${r._time.h}`;
         counts[k] = (counts[k] || 0) + 1;
     });
     const maxN = Math.max(1, ...Object.values(counts));
@@ -468,8 +471,8 @@ function renderTypesChart(data) {
     data.forEach(r => {
         let t;
         if (macroMode) {
-            t = macroCategory(r._type);
-            if (t === 'Other') { const c = canonType(r._type); otherTypes[c] = (otherTypes[c] || 0) + 1; }
+            t = macroCategory(r._type || r._auto);
+            if (t === 'Other') { const c = canonType(r._type || r._auto); otherTypes[c] = (otherTypes[c] || 0) + 1; }
         } else {
             t = effectiveType(r) || UNLABELED;
         }
@@ -509,7 +512,8 @@ function renderTypesChart(data) {
     });
 
     if (macroMode) {
-        const distinct = new Set(data.filter(r => r._type).map(r => typeKey(r._type))).size;
+        const distinct = new Set(data.filter(r => r._type || r._auto).map(r => typeKey(r._type || r._auto))).size;
+
         const cats = labels.filter(l => l !== UNLABELED).length;
         const others = Object.entries(otherTypes).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([t]) => t);
         setCaption('types', `${distinct} tipo${distinct === 1 ? '' : 's'} distinto${distinct === 1 ? '' : 's'} agrupado${distinct === 1 ? '' : 's'} en ${cats} categoría${cats === 1 ? '' : 's'}.`

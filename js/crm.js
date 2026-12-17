@@ -83,9 +83,24 @@ function computeMonthlyKpi(calls, now = new Date()) {
     };
 }
 
+function renderDayGoal(k) {
+    if (!$('dayGoalText')) return;
+    const goal = k.pace === null ? 0 : Math.ceil(k.pace);
+    const done = k.todayMins;
+    const pct = goal > 0 ? (done / goal) * 100 : 0;
+    const met = k.achieved || (goal > 0 && done >= goal);
+    $('dayGoalFill').style.width = `${met ? 100 : Math.min(100, pct)}%`;
+    $('dayGoalFill').className = 'meta-fill' + (met ? ' over' : '');
+    if (k.achieved) $('dayGoalText').textContent = `${fmtNum(done, 1)} min hoy · meta mensual ya cumplida`;
+    else if (k.pace === null) $('dayGoalText').textContent = `${fmtNum(done, 1)} min hoy · sin días hábiles restantes`;
+    else $('dayGoalText').textContent = `${fmtNum(done, 1)} / ${fmtNum(goal)} min · ${pct.toFixed(1)}%`;
+    $('dayGoalSub').textContent = nonWorkingReason(todayISO()) ? 'Hoy no es día hábil: la meta mostrada es la de los próximos días hábiles.' : '';
+}
+
 function renderMonthly(k) {
     if (!$('monthText')) return;
-    // Barra compacta (Operación Diaria)
+    renderDayGoal(k);
+    // Barra mensual (Analítica y Reportes)
     $('monthFill').style.width = `${k.pct}%`;
     $('monthFill').className = 'meta-fill' + (k.achieved ? ' over' : '');
     if (k.achieved) {
@@ -146,8 +161,25 @@ async function refreshClientDirectory() {
     try {
         const res = await fetch('/api/clients');
         const data = await res.json();
-        if (res.ok && Array.isArray(data)) clientDirectory = data;
+        if (res.ok && Array.isArray(data)) { clientDirectory = data; refreshAliasViews(); }
     } catch (_) { /* silencioso: se usa el historial como respaldo */ }
+}
+
+// Macrocategoría con más llamadas del cliente (empate: la usada más recientemente)
+function predictMacro(clientId) {
+    const types = clientTypeIndex.get(clientId);
+    if (!types) return null;
+    const totals = new Map();
+    types.forEach((info, type) => {
+        const cat = macroCategory(type);
+        const cur = totals.get(cat) || { count: 0, last: '' };
+        cur.count += info.count;
+        if (info.last > cur.last) cur.last = info.last;
+        totals.set(cat, cur);
+    });
+    const ranked = [...totals].filter(([cat]) => cat !== 'Other')
+        .sort((a, b) => (b[1].count - a[1].count) || b[1].last.localeCompare(a[1].last));
+    return ranked.length ? ranked[0][0] : null;
 }
 
 function lookupClient(rawId) {
@@ -166,7 +198,7 @@ function lookupClient(rawId) {
         notes: dir && dir.notes ? dir.notes : '',
         calls: dir ? dir.calls : mine.length,
         last,
-        type: predictType(id)
+        type: predictMacro(id)
     };
 }
 
@@ -193,9 +225,9 @@ function onClientIdChanged() {
     if (k.type && (!typeEl.value.trim() || typeEl.value === lastAutoType)) {
         typeEl.value = k.type;
         lastAutoType = k.type;
-        typeNote = `<div class="client-hint-notes">Tipo sugerido (el más frecuente): <strong>${esc(k.type)}</strong></div>`;
-    } else if (k.type && typeEl.value.trim() && canonType(typeEl.value) !== canonType(k.type)) {
-        typeNote = `<div class="client-hint-notes">Tipo más frecuente: ${esc(k.type)}</div>`;
+        typeNote = `<div class="client-hint-notes">Tipo sugerido: <strong>${esc(k.type)}</strong></div>`;
+    } else if (k.type && typeEl.value.trim() && macroCategory(typeEl.value) !== k.type) {
+        typeNote = `<div class="client-hint-notes">Macrocategoría más frecuente: ${esc(k.type)}</div>`;
     }
 
     const alias = k.alias ? `<span class="client-alias">${esc(k.alias)}</span> · ` : '';
@@ -210,6 +242,7 @@ function onClientIdChanged() {
 async function quickEditClient(id) {
     $('directorySearch').value = id;
     showTab('clients');
+    openGroups.add(clientGroup(id).key);
     await loadClients();
     const row = [...document.querySelectorAll('#clientsTable tbody tr')].find(tr => tr.dataset.id === id);
     if (row) {
